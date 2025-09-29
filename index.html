@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis de Señales - Dominio del Tiempo y Frecuencia</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #3498db;
+            --accent-color: #e74c3c;
+            --background-color: #f8f9fa;
+            --card-color: #ffffff;
+            --text-color: #333333;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background-color: var(--background-color);
+            color: var(--text-color);
+            line-height: 1.6;
+        }
+        
+        header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 2rem 0;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.9;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        .card {
+            background-color: var(--card-color);
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .card-title {
+            color: var(--primary-color);
+            margin-bottom: 1rem;
+            border-bottom: 2px solid var(--secondary-color);
+            padding-bottom: 0.5rem;
+        }
+        
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        label {
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+        }
+        
+        .value-display {
+            text-align: center;
+            font-weight: bold;
+            color: var(--secondary-color);
+            margin-top: 0.5rem;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-bottom: 1.5rem;
+        }
+        
+        .signal-type-selector {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .signal-btn {
+            padding: 0.75rem 1.5rem;
+            background-color: var(--secondary-color);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+        
+        .signal-btn:hover {
+            background-color: #2980b9;
+            transform: translateY(-2px);
+        }
+        
+        .signal-btn.active {
+            background-color: var(--accent-color);
+        }
+        
+        .properties {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        
+        .property-card {
+            background-color: #f1f8ff;
+            border-left: 4px solid var(--secondary-color);
+            padding: 1rem;
+            border-radius: 4px;
+        }
+        
+        .property-title {
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+            color: var(--primary-color);
+        }
+        
+        footer {
+            background-color: var(--primary-color);
+            color: white;
+            text-align: center;
+            padding: 1.5rem 0;
+            margin-top: 2rem;
+        }
+        
+        .comparison-section {
+            display: none;
+        }
+        
+        .comparison-section.active {
+            display: block;
+        }
+        
+        .comparison-charts {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1rem;
+        }
+        
+        @media (max-width: 768px) {
+            .controls {
+                grid-template-columns: 1fr;
+            }
+            
+            .chart-container {
+                height: 250px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Análisis de Señales</h1>
+        <p class="subtitle">Visualización interactiva de señales en el dominio del tiempo y frecuencia usando Transformada de Fourier</p>
+    </header>
+    
+    <div class="container">
+        <div class="card">
+            <h2 class="card-title">Selección de Señal</h2>
+            <div class="signal-type-selector">
+                <button class="signal-btn active" data-signal="senoidal">Señal Senoidal</button>
+                <button class="signal-btn" data-signal="pulso">Pulso Rectangular</button>
+                <button class="signal-btn" data-signal="escalon">Función Escalón</button>
+                <button class="signal-btn" data-signal="compleja">Señal Compleja</button>
+            </div>
+            
+            <div id="senoidal-controls" class="controls">
+                <div class="control-group">
+                    <label for="frecuencia">Frecuencia (Hz)</label>
+                    <input type="range" id="frecuencia" min="1" max="50" value="10" step="1">
+                    <div class="value-display" id="frecuencia-value">10 Hz</div>
+                </div>
+                <div class="control-group">
+                    <label for="amplitud-senoidal">Amplitud</label>
+                    <input type="range" id="amplitud-senoidal" min="0.1" max="5" value="1" step="0.1">
+                    <div class="value-display" id="amplitud-senoidal-value">1.0</div>
+                </div>
+                <div class="control-group">
+                    <label for="fase">Fase (radianes)</label>
+                    <input type="range" id="fase" min="0" max="6.28" value="0" step="0.1">
+                    <div class="value-display" id="fase-value">0.0 rad</div>
+                </div>
+            </div>
+            
+            <div id="pulso-controls" class="controls" style="display: none;">
+                <div class="control-group">
+                    <label for="ancho-pulso">Ancho del Pulso (s)</label>
+                    <input type="range" id="ancho-pulso" min="0.1" max="1" value="0.5" step="0.05">
+                    <div class="value-display" id="ancho-pulso-value">0.5 s</div>
+                </div>
+                <div class="control-group">
+                    <label for="amplitud-pulso">Amplitud</label>
+                    <input type="range" id="amplitud-pulso" min="0.1" max="5" value="1" step="0.1">
+                    <div class="value-display" id="amplitud-pulso-value">1.0</div>
+                </div>
+            </div>
+            
+            <div id="escalon-controls" class="controls" style="display: none;">
+                <div class="control-group">
+                    <label for="t0-escalon">Tiempo de Activación (s)</label>
+                    <input type="range" id="t0-escalon" min="0.1" max="1.9" value="1" step="0.1">
+                    <div class="value-display" id="t0-escalon-value">1.0 s</div>
+                </div>
+                <div class="control-group">
+                    <label for="amplitud-escalon">Amplitud</label>
+                    <input type="range" id="amplitud-escalon" min="0.1" max="5" value="1" step="0.1">
+                    <div class="value-display" id="amplitud-escalon-value">1.0</div>
+                </div>
+            </div>
+            
+            <div id="compleja-controls" class="controls" style="display: none;">
+                <div class="control-group">
+                    <label for="frecuencia1">Frecuencia 1 (Hz)</label>
+                    <input type="range" id="frecuencia1" min="1" max="30" value="10" step="1">
+                    <div class="value-display" id="frecuencia1-value">10 Hz</div>
+                </div>
+                <div class="control-group">
+                    <label for="amplitud1">Amplitud 1</label>
+                    <input type="range" id="amplitud1" min="0.1" max="5" value="2" step="0.1">
+                    <div class="value-display" id="amplitud1-value">2.0</div>
+                </div>
+                <div class="control-group">
+                    <label for="frecuencia2">Frecuencia 2 (Hz)</label>
+                    <input type="range" id="frecuencia2" min="1" max="30" value="20" step="1">
+                    <div class="value-display" id="frecuencia2-value">20 Hz</div>
+                </div>
+                <div class="control-group">
+                    <label for="amplitud2">Amplitud 2</label>
+                    <input type="range" id="amplitud2" min="0.1" max="5" value="1" step="0.1">
+                    <div class="value-display" id="amplitud2-value">1.0</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2 class="card-title">Visualización de Señal</h2>
+            <div class="chart-container">
+                <canvas id="timeDomainChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <canvas id="frequencyDomainChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2 class="card-title">Propiedades de la Transformada de Fourier</h2>
+            <div class="properties">
+                <div class="property-card">
+                    <div class="property-title">Linealidad</div>
+                    <p>F{a·x₁(t) + b·x₂(t)} = a·F{x₁(t)} + b·F{x₂(t)}</p>
+                </div>
+                <div class="property-card">
+                    <div class="property-title">Desplazamiento en el Tiempo</div>
+                    <p>F{x(t-t₀)} = X(f) · e^(-j2πft₀)</p>
+                </div>
+                <div class="property-card">
+                    <div class="property-title">Simetría</div>
+                    <p>Para señales reales: X(-f) = X*(f)</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2 class="card-title">Comparación de Señales</h2>
+            <div class="signal-type-selector">
+                <button class="signal-btn" data-comparison="senoidal-pulso">Senoidal vs Pulso</button>
+                <button class="signal-btn" data-comparison="senoidal-escalon">Senoidal vs Escalón</button>
+                <button class="signal-btn" data-comparison="todas">Todas las Señales</button>
+            </div>
+            
+            <div id="comparison-charts" class="comparison-charts">
+                <!-- Los gráficos de comparación se generarán aquí -->
+            </div>
+        </div>
+    </div>
+    
+    <footer>
+        <p>Análisis de Señales en el Dominio del Tiempo y Frecuencia</p>
+        <p>Usando Transformada de Fourier (FFT) - Simulación Interactiva</p>
+    </footer>
+
+    <script>
+        // Configuración inicial
+        const fs = 1000; // Frecuencia de muestreo
+        const T = 2;     // Duración de la señal
+        const t = Array.from({length: fs * T}, (_, i) => i / fs); // Vector de tiempo
+        
+        // Elementos del DOM
+        const signalButtons = document.querySelectorAll('.signal-btn[data-signal]');
+        const comparisonButtons = document.querySelectorAll('.signal-btn[data-comparison]');
+        const controlsContainers = document.querySelectorAll('.controls');
+        const timeDomainChartCtx = document.getElementById('timeDomainChart').getContext('2d');
+        const frequencyDomainChartCtx = document.getElementById('frequencyDomainChart').getContext('2d');
+        
+        // Variables para almacenar las señales
+        let currentSignal = 'senoidal';
+        let currentSignalData = [];
+        let currentFFTData = [];
+        
+        // Inicializar gráficos
+        let timeDomainChart, frequencyDomainChart;
+        
+        // Función para generar señal senoidal
+        function generarSenoidal(frecuencia, amplitud, fase) {
+            return t.map(time => amplitud * Math.sin(2 * Math.PI * frecuencia * time + fase));
+        }
+        
+        // Función para generar pulso rectangular
+        function generarPulso(ancho, amplitud) {
+            const centro = T / 2;
+            const inicio = centro - ancho / 2;
+            const fin = centro + ancho / 2;
+            
+            return t.map(time => (time >= inicio && time <= fin) ? amplitud : 0);
+        }
+        
+        // Función para generar escalón
+        function generarEscalon(t0, amplitud) {
+            return t.map(time => time >= t0 ? amplitud : 0);
+        }
+        
+        // Función para generar señal compleja
+        function generarCompleja(f1, a1, f2, a2) {
+            const seno1 = generarSenoidal(f1, a1, 0);
+            const seno2 = generarSenoidal(f2, a2, 0);
+            
+            return seno1.map((val, idx) => val + seno2[idx]);
+        }
+        
+        // Función para calcular FFT (simplificada para demostración)
+        function calcularFFT(señal) {
+            const N = señal.length;
+            const frecuencias = Array.from({length: N}, (_, i) => i * fs / N);
+            
+            // En una implementación real, aquí se calcularía la FFT
+            // Para esta demostración, simulamos el resultado
+            const magnitud = Array(N).fill(0);
+            
+            // Para señales senoidales, mostramos picos en las frecuencias correspondientes
+            if (currentSignal === 'senoidal') {
+                const frecuencia = document.getElementById('frecuencia').value;
+                const amplitud = document.getElementById('amplitud-senoidal').value;
+                
+                // Encontrar el índice correspondiente a la frecuencia
+                const idx = Math.round(frecuencia * N / fs);
+                if (idx < N) magnitud[idx] = amplitud * N / 2;
+            }
+            
+            // Para señales complejas, mostramos picos en las frecuencias componentes
+            if (currentSignal === 'compleja') {
+                const f1 = parseInt(document.getElementById('frecuencia1').value);
+                const a1 = parseFloat(document.getElementById('amplitud1').value);
+                const f2 = parseInt(document.getElementById('frecuencia2').value);
+                const a2 = parseFloat(document.getElementById('amplitud2').value);
+                
+                const idx1 = Math.round(f1 * N / fs);
+                const idx2 = Math.round(f2 * N / fs);
+                
+                if (idx1 < N) magnitud[idx1] = a1 * N / 2;
+                if (idx2 < N) magnitud[idx2] = a2 * N / 2;
+            }
+            
+            // Para pulso rectangular, simulamos un espectro tipo sinc
+            if (currentSignal === 'pulso') {
+                const ancho = parseFloat(document.getElementById('ancho-pulso').value);
+                const amplitud = parseFloat(document.getElementById('amplitud-pulso').value);
+                
+                for (let i = 0; i < N/2; i++) {
+                    const f = frecuencias[i];
+                    if (f === 0) {
+                        magnitud[i] = amplitud * ancho * N;
+                    } else {
+                        magnitud[i] = Math.abs(amplitud * ancho * Math.sin(Math.PI * f * ancho) / (Math.PI * f * ancho)) * N;
+                    }
+                }
+            }
+            
+            // Para escalón, simulamos un espectro con componente DC y decaimiento
+            if (currentSignal === 'escalon') {
+                const amplitud = parseFloat(document.getElementById('amplitud-escalon').value);
+                
+                for (let i = 0; i < N/2; i++) {
+                    const f = frecuencias[i];
+                    if (f === 0) {
+                        magnitud[i] = amplitud * T / 2 * N;
+                    } else {
+                        magnitud[i] = Math.abs(amplitud / (2 * Math.PI * f)) * N;
+                    }
+                }
+            }
+            
+            return {
+                frecuencias: frecuencias.slice(0, N/2),
+                magnitud: magnitud.slice(0, N/2)
+            };
+        }
+        
+        // Función para actualizar los gráficos
+        function actualizarGraficos() {
+            // Obtener parámetros según el tipo de señal
+            let señal;
+            
+            switch(currentSignal) {
+                case 'senoidal':
+                    const frecuencia = parseInt(document.getElementById('frecuencia').value);
+                    const amplitud = parseFloat(document.getElementById('amplitud-senoidal').value);
+                    const fase = parseFloat(document.getElementById('fase').value);
+                    señal = generarSenoidal(frecuencia, amplitud, fase);
+                    break;
+                    
+                case 'pulso':
+                    const ancho = parseFloat(document.getElementById('ancho-pulso').value);
+                    const amplitudPulso = parseFloat(document.getElementById('amplitud-pulso').value);
+                    señal = generarPulso(ancho, amplitudPulso);
+                    break;
+                    
+                case 'escalon':
+                    const t0 = parseFloat(document.getElementById('t0-escalon').value);
+                    const amplitudEscalon = parseFloat(document.getElementById('amplitud-escalon').value);
+                    señal = generarEscalon(t0, amplitudEscalon);
+                    break;
+                    
+                case 'compleja':
+                    const f1 = parseInt(document.getElementById('frecuencia1').value);
+                    const a1 = parseFloat(document.getElementById('amplitud1').value);
+                    const f2 = parseInt(document.getElementById('frecuencia2').value);
+                    const a2 = parseFloat(document.getElementById('amplitud2').value);
+                    señal = generarCompleja(f1, a1, f2, a2);
+                    break;
+            }
+            
+            // Calcular FFT
+            const fft = calcularFFT(señal);
+            
+            // Actualizar datos
+            currentSignalData = señal;
+            currentFFTData = fft;
+            
+            // Actualizar gráfico en dominio del tiempo
+            if (timeDomainChart) {
+                timeDomainChart.data.datasets[0].data = señal.map((val, idx) => ({x: t[idx], y: val}));
+                timeDomainChart.update();
+            } else {
+                timeDomainChart = new Chart(timeDomainChartCtx, {
+                    type: 'line',
+                    data: {
+                        datasets: [{
+                            label: 'Señal en el tiempo',
+                            data: señal.map((val, idx) => ({x: t[idx], y: val})),
+                            borderColor: '#3498db',
+                            backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                type: 'linear',
+                                title: {
+                                    display: true,
+                                    text: 'Tiempo (s)'
+                                }
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Amplitud'
+                                }
+                            }
+                        },
+                        plugins: {
+                            title: {
+                                display: true,
+                                text: 'Dominio del Tiempo'
+                            },
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }
+            
+            // Actualizar gráfico en dominio de la frecuencia
+            if (frequencyDomainChart) {
+                frequencyDomainChart.data.datasets[0].data = fft.magnitud.map((val, idx) => ({x: fft.frecuencias[idx], y: val}));
+                frequencyDomainChart.update();
+            } else {
+                frequencyDomainChart = new Chart(frequencyDomainChartCtx, {
+                    type: 'line',
+                    data: {
+                        datasets: [{
+                            label: 'Espectro de magnitud',
+                            data: fft.magnitud.map((val, idx) => ({x: fft.frecuencias[idx], y: val})),
+                            borderColor: '#e74c3c',
+                            backgroundColor: 'rgba(231, 76, 60, 0.1)',
+                            borderWidth: 2,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                type: 'linear',
+                                title: {
+                                    display: true,
+                                    text: 'Frecuencia (Hz)'
+                                },
+                                max: 100
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: '|X(f)|'
+                                }
+                            }
+                        },
+                        plugins: {
+                            title: {
+                                display: true,
+                                text: 'Dominio de la Frecuencia'
+                            },
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        
+        // Función para cambiar el tipo de señal
+        function cambiarTipoSeñal(tipo) {
+            // Actualizar botones activos
+            signalButtons.forEach(btn => {
+                if (btn.dataset.signal === tipo) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+            
+            // Mostrar/ocultar controles correspondientes
+            controlsContainers.forEach(container => {
+                if (container.id === `${tipo}-controls`) {
+                    container.style.display = 'grid';
+                } else {
+                    container.style.display = 'none';
+                }
+            });
+            
+            // Actualizar señal actual
+            currentSignal = tipo;
+            
+            // Actualizar gráficos
+            actualizarGraficos();
+        }
+        
+        // Inicializar eventos
+        function inicializarEventos() {
+            // Eventos para botones de tipo de señal
+            signalButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    cambiarTipoSeñal(btn.dataset.signal);
+                });
+            });
+            
+            // Eventos para controles deslizantes
+            document.querySelectorAll('input[type="range"]').forEach(slider => {
+                slider.addEventListener('input', () => {
+                    // Actualizar valor mostrado
+                    const valueDisplay = document.getElementById(`${slider.id}-value`);
+                    if (valueDisplay) {
+                        if (slider.id.includes('frecuencia')) {
+                            valueDisplay.textContent = `${slider.value} Hz`;
+                        } else if (slider.id.includes('ancho') || slider.id.includes('t0')) {
+                            valueDisplay.textContent = `${slider.value} s`;
+                        } else if (slider.id.includes('fase')) {
+                            valueDisplay.textContent = `${slider.value} rad`;
+                        } else {
+                            valueDisplay.textContent = slider.value;
+                        }
+                    }
+                    
+                    // Actualizar gráficos
+                    actualizarGraficos();
+                });
+            });
+            
+            // Eventos para botones de comparación
+            comparisonButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    // Quitar clase active de todos los botones
+                    comparisonButtons.forEach(b => b.classList.remove('active'));
+                    // Agregar clase active al botón clickeado
+                    btn.classList.add('active');
+                    
+                    // Aquí se implementaría la funcionalidad de comparación
+                    // Por simplicidad, en esta demo solo mostramos un mensaje
+                    alert(`Funcionalidad de comparación: ${btn.dataset.comparison}`);
+                });
+            });
+        }
+        
+        // Inicializar la aplicación
+        function inicializar() {
+            inicializarEventos();
+            actualizarGraficos();
+        }
+        
+        // Ejecutar cuando el DOM esté listo
+        document.addEventListener('DOMContentLoaded', inicializar);
+    </script>
+</body>
+</html>
